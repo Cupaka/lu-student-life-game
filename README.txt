@@ -8,10 +8,16 @@ LU pirmā kursa datorsistēmu studenta dzīve
        python main.py
 
 Faili:
-  main.py       - pygame logs, ekrāni, pogas, minigame
+  main.py       - Pygame logs, ekrāni, pogas un ievades apstrāde (GUI)
+  backend.py    - spēles stāvoklis, notikumu pārejas un spēles noteikumi
   database.py   - SQLite notikumi (events.db izveidojas automātiski)
   character.py  - Pillow: tēls no slāņiem + fona bildes
   savegame.py   - JSON saglabāšana (save.json)
+
+Darba dalījums:
+  GUI izmaiņas veic main.py un assets/ mapē.
+  Spēles noteikumu un stāvokļa izmaiņas veic backend.py.
+  Notikumu saturu un izvēles rediģē database.py.
 
 Savas bildes:
   assets/backgrounds/<lokācija>.png   piem. raina.png, jelgavas.png, t_kabinets.png,

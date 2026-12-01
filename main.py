@@ -5,7 +5,6 @@ Spēle starp BitLife (izvēles + atribūti) un Gacha Life (tēla izskats).
 Palaišana:   python main.py
 Bibliotēkas: pygame, pillow, json, sqlite3, datetime, random, math, os
 """
-import os
 import math
 import random
 import datetime
@@ -13,15 +12,11 @@ import pygame
 
 import database
 import character
-import savegame
+from backend import GameBackend, MAX_VALUE
 
 # ------------------------------------------------------------------ iestatījumi
 WIDTH, HEIGHT = 1280, 720
 FPS = 60
-START_VALUE = 5          # katrs atribūts sākumā 5 no 10
-MAX_VALUE = 10
-MAX_EFFECT = 2           # dokumenta noteikums: max +2 / min -2 par vienu izvēli
-
 LOCATIONS = {            # location id (no DB) -> nosaukums ekrānā
     "majas": "Mājas",
     "kojas": "Kojas",
@@ -33,12 +28,6 @@ LOCATIONS = {            # location id (no DB) -> nosaukums ekrānā
 }
 MONTHS = ["janvāris", "februāris", "marts", "aprīlis", "maijs", "jūnijs", "jūlijs",
           "augusts", "septembris", "oktobris", "novembris", "decembris"]
-EXAM_TOPICS = [  # (tēma, grūtība 1-3) — biļete tiek izvilkta ar random
-    ("Rādītāji (pointers)", 3), ("Rekursija", 2), ("Masīvi", 1), ("Klases un objekti", 2),
-    ("Dinamiskā atmiņa", 3), ("Cikli", 1), ("Funkcijas", 1), ("Saistītie saraksti", 3),
-    ("Failu apstrāde", 2), ("Šabloni (templates)", 3), ("Mantošana", 2), ("Steks un rinda", 2),
-]
-
 WHITE, BLACK = (255, 255, 255), (0, 0, 0)
 PANEL = (20, 22, 35, 215)
 ACCENT = (110, 140, 255)
@@ -104,42 +93,26 @@ class Game:
         pygame.display.set_caption("LU pirmā kursa datorsistēmu studenta dzīve")
         self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
         self.clock = pygame.time.Clock()
-        self.db = database.init_db()
+        self.backend = GameBackend(character.OPTIONS)
         self.f_big, self.f_mid, self.f_small = font(40, True), font(26), font(20)
         self.bg_cache = {}
-        self.new_state()
         self.scene = "menu"
         self.char_surface = character.build_character(self.state["look"])
 
-    # ---------- stāvoklis (tas, ko saglabā JSON failā)
+    @property
+    def state(self):
+        return self.backend.state
+
+    # ---------- notikumi un ekrānu sagatavošana
     def new_state(self):
-        self.state = {
-            "name": "",
-            "look": {k: 0 for k in character.OPTIONS},
-            "stats": {a: START_VALUE for a in database.ATTRIBUTES},
-            "flags": [],
-            "event_id": "contract",
-            "exam": {},
-        }
+        self.backend.new_state()
 
-    def save(self):
-        savegame.save_game(self.state)
-
-    # ---------- notikumi
     def goto(self, event_id):
-        """Pāriet uz notikumu; izlaiž tos, kam vajag flagu, kura tev nav."""
-        while event_id:
-            ev, _ = database.get_event(self.db, event_id)
-            if ev["require_flag"] and ev["require_flag"] not in self.state["flags"]:
-                event_id = ev["next_id"]
-                continue
-            break
-        self.state["event_id"] = event_id
+        self.backend.goto(event_id)
         self.load_current_event()
-        self.save()
 
     def load_current_event(self):
-        self.event, self.choices = database.get_event(self.db, self.state["event_id"])
+        self.event, self.choices = self.backend.get_current_event()
         self.scene = {"choice": "event", "number": "number",
                       "minigame": "minigame", "end": "end"}[self.event["type"]]
         self.buttons = []
@@ -156,33 +129,13 @@ class Game:
         elif self.scene == "end":
             self.buttons = [Button((WIDTH // 2 - 150, HEIGHT - 100, 300, 55), "Sākt no jauna", "restart")]
 
-    def apply_effects(self, effects):
-        changes = {}
-        for attr, val in effects.items():
-            val = max(-MAX_EFFECT, min(MAX_EFFECT, val))     # ierobežo -2..+2
-            old = self.state["stats"][attr]
-            self.state["stats"][attr] = max(0, min(MAX_VALUE, old + val))
-            changes[attr] = val
-        return changes
-
     def choose(self, choice):
-        changes = self.apply_effects(choice["effects"])
-        if choice["set_flag"] and choice["set_flag"] not in self.state["flags"]:
-            self.state["flags"].append(choice["set_flag"])
-        self.result_text = choice["result"] or ""
-        self.result_changes = changes
-        self.next_after_result = choice["next_id"] or self.event["next_id"]
+        result = self.backend.choose(choice, self.event)
+        self.result_text = result["text"]
+        self.result_changes = result["changes"]
+        self.next_after_result = result["next_id"]
         self.scene = "result"
         self.buttons = [Button((WIDTH - 320, HEIGHT - 90, 260, 55), "Tālāk  →", "next")]
-        self.save()
-
-    def check_game_over(self):
-        s = self.state["stats"]
-        if s["dziviba"] <= 0:
-            return "Tava dzīvība nokritās līdz 0. Studentu dzīve tevi pieveica..."
-        if s["motivacija"] <= 0:
-            return "Motivācija ir 0. Tu izstājies no universitātes."
-        return None
 
     # ---------- eksāmena biļete (skaitlis 1-26)
     def submit_number(self):
@@ -190,23 +143,17 @@ class Game:
             self.number_error = "Trukšāns skatās uz tevi. \"No 1 līdz 26.\""
             return
         n = int(self.number_text)
-        rng = random.Random(n * 7919 + datetime.date.today().toordinal())
-        topic, difficulty = rng.choice(EXAM_TOPICS)
-        self.state["exam"] = {"number": n, "topic": topic, "difficulty": difficulty}
+        topic, difficulty = self.backend.choose_exam_number(n)
         self.result_text = (f"Tu saki \"{n}\". Trukšāns kaut ko ieklikšķina...\n\n"
                             f"Tava tēma: {topic}  (grūtība {'★' * difficulty})")
         self.result_changes = {}
         self.next_after_result = self.event["next_id"]
         self.scene = "result"
         self.buttons = [Button((WIDTH - 320, HEIGHT - 90, 260, 55), "Sākt atbildēt", "next")]
-        self.save()
 
     # ---------- minigame: klikšķini uz aplīšiem
     def start_minigame(self):
-        diff = self.state["exam"].get("difficulty", 2)
-        know = self.state["stats"]["zinasanas"]
-        # vairāk zināšanu -> aplīši dzīvo ilgāk; grūtāka tēma -> īsāk
-        self.circle_life = 1.6 + know * 0.12 - diff * 0.25
+        self.circle_life = self.backend.get_circle_life()
         self.circles_total = 10
         self.circles_done = 0
         self.hits = 0
@@ -242,23 +189,14 @@ class Game:
             self.spawn_circle()
 
     def finish_exam(self):
-        bonus = 1 if "draugs" in self.state["flags"] else 0     # draugs palīdzēja mācīties
-        grade = max(1, min(10, self.hits + bonus))
-        passed = grade >= 4
-        self.state["exam"].update({"hits": self.hits, "grade": grade, "passed": passed})
-        if grade >= 8:
-            eff, txt = {"sekmes": 2, "labsajuta": 2, "motivacija": 1}, "Trukšāns pamāj ar galvu. Izcili!"
-        elif passed:
-            eff, txt = {"sekmes": 1, "labsajuta": 1}, "\"Nu... ieskaitīts.\" Tu izelpo."
-        else:
-            eff, txt = {"sekmes": -2, "labsajuta": -2, "motivacija": -1}, "\"Uz tikšanos pārlikšanā.\""
-        bonus_txt = "\n(+1 punkts, jo draugs tev palīdzēja sagatavoties)" if bonus else ""
-        self.result_text = f"Pareizas atbildes: {self.hits}/{self.circles_total}{bonus_txt}\nAtzīme: {grade}\n\n{txt}"
-        self.result_changes = self.apply_effects(eff)
+        result = self.backend.finish_exam(self.hits, self.circles_total)
+        bonus_txt = "\n(+1 punkts, jo draugs tev palīdzēja sagatavoties)" if result["bonus"] else ""
+        self.result_text = (f"Pareizas atbildes: {result['hits']}/{result['total']}{bonus_txt}\n"
+                            f"Atzīme: {result['grade']}\n\n{result['message']}")
+        self.result_changes = result["changes"]
         self.next_after_result = self.event["next_id"]
         self.scene = "result"
         self.buttons = [Button((WIDTH - 320, HEIGHT - 90, 260, 55), "Tālāk  →", "next")]
-        self.save()
 
     # ---------- raksturu veidošana (Gacha daļa)
     def open_creator(self):
@@ -286,7 +224,7 @@ class Game:
             pygame.display.flip()
             self.clock.tick(FPS)
         if self.scene not in ("menu", "create", "gameover"):
-            self.save()
+            self.backend.save()
         pygame.quit()
 
     def handle(self, e):
@@ -294,11 +232,11 @@ class Game:
             for b in self.menu_buttons():
                 if b.clicked(e):
                     if b.value == "new":
-                        savegame.delete_save()
+                        self.backend.delete_save()
                         self.new_state()
                         self.open_creator()
                     elif b.value == "continue":
-                        self.state = savegame.load_game()
+                        self.backend.load_game()
                         self.char_surface = character.build_character(self.state["look"])
                         self.load_current_event()
             return
@@ -338,16 +276,16 @@ class Game:
                 if self.scene == "event":
                     self.choose(b.value)
                 elif self.scene == "result":
-                    over = self.check_game_over()
+                    over = self.backend.check_game_over()
                     if over:
                         self.scene = "gameover"
                         self.gameover_text = over
                         self.buttons = [Button((WIDTH // 2 - 150, HEIGHT - 100, 300, 55), "Sākt no jauna", "restart")]
-                        savegame.delete_save()
+                        self.backend.delete_save()
                     else:
                         self.goto(self.next_after_result)
                 elif b.value == "restart":
-                    savegame.delete_save()
+                    self.backend.delete_save()
                     self.new_state()
                     self.open_creator()
                 break
@@ -355,7 +293,7 @@ class Game:
     # ---------- zīmēšana
     def menu_buttons(self):
         btns = [Button((WIDTH // 2 - 160, 360, 320, 60), "Jauna spēle", "new", 26)]
-        if savegame.load_game():
+        if self.backend.has_save():
             btns.append(Button((WIDTH // 2 - 160, 440, 320, 60), "Turpināt", "continue", 26))
         return btns
 
