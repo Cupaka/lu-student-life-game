@@ -10,10 +10,67 @@ START_VALUE = 5
 MAX_VALUE = 10
 MAX_EFFECT = 2
 
+MATH_QUESTION_COUNT = 5
+MATH_POINTS_PER_QUESTION = 2
+MATH_PASS_SCORE = 7
+
 EXAM_TOPICS = [
     ("Rādītāji (pointers)", 3), ("Rekursija", 2), ("Masīvi", 1), ("Klases un objekti", 2),
     ("Dinamiskā atmiņa", 3), ("Cikli", 1), ("Funkcijas", 1), ("Saistītie saraksti", 3),
     ("Failu apstrāde", 2), ("Šabloni (templates)", 3), ("Mantošana", 2), ("Steks un rinda", 2),
+]
+
+MATH_QUESTIONS = [
+    {
+        "question": "Atrisini vienādojumu: 3x - 7 = 14",
+        "options": ["5", "7", "9", "3"],
+        "correct": 1,
+    },
+    {
+        "question": "Aprēķini: 2³ · 2²",
+        "options": ["16", "64", "32", "8"],
+        "correct": 2,
+    },
+    {
+        "question": "Aprēķini: log₂(16)",
+        "options": ["4", "8", "2", "6"],
+        "correct": 0,
+    },
+    {
+        "question": "Kāda ir sin(30°) vērtība?",
+        "options": ["1", "0", "√3/2", "1/2"],
+        "correct": 3,
+    },
+    {
+        "question": "Atrisini vienādojumu: x² - 9 = 0",
+        "options": ["x = 9", "x = ±3", "x = 3", "x = ±9"],
+        "correct": 1,
+    },
+    {
+        "question": "Ja f(x) = 2x² - 3, aprēķini f(3).",
+        "options": ["9", "12", "15", "18"],
+        "correct": 2,
+    },
+    {
+        "question": "Aprēķini: √144 + √25",
+        "options": ["17", "13", "19", "12"],
+        "correct": 0,
+    },
+    {
+        "question": "Aprēķini: log₁₀(1000)",
+        "options": ["10", "100", "2", "3"],
+        "correct": 3,
+    },
+    {
+        "question": "Aprēķini: 3/4 + 1/2",
+        "options": ["4/6", "5/4", "4/4", "3/8"],
+        "correct": 1,
+    },
+    {
+        "question": "Kāda ir cos(60°) vērtība?",
+        "options": ["0", "1", "1/2", "√3/2"],
+        "correct": 2,
+    },
 ]
 
 
@@ -23,6 +80,18 @@ class GameBackend:
         self.db = database.init_db()
         self.new_state()
 
+    def new_math_test(self):
+        """Izveido matemātikas testa sākuma stāvokli."""
+        return {
+            "completed": False,
+            "passed": False,
+            "score": 0,
+            "grade": 0,
+            "question_ids": [],
+            "current_question": 0,
+            "correct_answers": 0,
+        }
+
     def new_state(self):
         self.state = {
             "name": "",
@@ -31,6 +100,7 @@ class GameBackend:
             "flags": [],
             "event_id": "contract",
             "exam": {},
+            "math_test": self.new_math_test(),
         }
 
     def save(self):
@@ -41,6 +111,8 @@ class GameBackend:
 
     def load_game(self):
         self.state = savegame.load_game()
+        if self.state is not None:
+            self.state.setdefault("math_test", self.new_math_test())
         return self.state
 
     def delete_save(self):
@@ -122,6 +194,83 @@ class GameBackend:
             "message": message,
             "changes": changes,
         }
+
+    def start_math_test(self):
+        """Izvēlas matemātikas testa jautājumus."""
+        math_test = self.state["math_test"]
+        if math_test["completed"]:
+            return
+        if not math_test["question_ids"]:
+            math_test["question_ids"] = random.sample(range(len(MATH_QUESTIONS)), MATH_QUESTION_COUNT)
+            self.save()
+
+    def get_math_question(self):
+        """Atgriež pašreizējo matemātikas testa jautājumu."""
+        math_test = self.state["math_test"]
+        if math_test["completed"] or not math_test["question_ids"]:
+            return None
+        index = math_test["current_question"] # jautajuma pozīcija šajā tetsa
+        question_id = math_test["question_ids"][index] # jautājuma pozīcija kopējā bankā
+        question = MATH_QUESTIONS[question_id]
+
+        return{
+            "question": question["question"],
+            "options": question["options"].copy(),
+        }
+
+    def answer_math_question(self, selected_index):
+        """Pārbauda atbildi un saglabā testa progresu."""
+        math_test = self.state["math_test"]
+        if math_test["completed"] or not math_test["question_ids"]:
+            return None
+        index = math_test["current_question"] # jautajuma pozīcija šajā tetsa
+        question_id = math_test["question_ids"][index] # jautājuma pozīcija kopējā bankā
+        question = MATH_QUESTIONS[question_id]
+
+        if not 0 <= selected_index < len(question["options"]):
+            raise ValueError("Nederīgs atbildes indekss!")
+        is_correct = selected_index == question["correct"]
+        if is_correct:
+            math_test["correct_answers"] += 1
+        math_test["current_question"] += 1
+
+        if math_test["current_question"] == MATH_QUESTION_COUNT:
+            self.finish_math_test(math_test["correct_answers"])
+        else:
+            self.save()
+
+        return is_correct
+
+
+    def finish_math_test(self, correct_answers):
+        """Aprēķina un saglabā matemātikas testa rezultātu."""
+        if not 0 <= correct_answers <= MATH_QUESTION_COUNT:
+            raise ValueError("Nederīgs pareizo atbilžu skaits!")
+        if self.state["math_test"]["completed"]:
+            return self.state["math_test"]
+
+        score = correct_answers * MATH_POINTS_PER_QUESTION
+        grade = max(1, score)
+        passed = grade >= MATH_PASS_SCORE
+
+        self.state["math_test"].update({
+            "completed": True,
+            "passed": passed,
+            "score": score,
+            "grade": grade,
+        })
+
+        flag = "math_passed" if passed else "math_failed"
+        if flag not in self.state["flags"]:
+            self.state["flags"].append(flag)
+        self.save()
+        return self.state["math_test"]
+
+    def needs_math_classes(self):
+        """Nosaka, vai studentam jāapmeklē papildu matemātikas nodarbības."""
+        math_test = self.state["math_test"]
+
+        return math_test["completed"] and not math_test["passed"]
 
     def check_game_over(self):
         stats = self.state["stats"]

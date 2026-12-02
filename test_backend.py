@@ -2,6 +2,8 @@
 import unittest
 from backend import GameBackend
 from unittest.mock import patch
+import os
+import tempfile
 
 
 class TestBackend(unittest.TestCase):
@@ -165,6 +167,191 @@ class TestBackend(unittest.TestCase):
             self.game.state["event_id"], "next_event"
         )
 
+    def test_math_test_passed(self):
+        with patch.object(self.game, "save"):
+            result = self.game.finish_math_test(4)
+
+        self.assertEqual(result["score"], 8)
+        self.assertEqual(result["grade"], 8)
+        self.assertTrue(result["passed"])
+        self.assertTrue(result["completed"])
+
+    def test_math_test_failed(self):
+        with patch.object(self.game, "save"):
+            result = self.game.finish_math_test(3)
+
+        self.assertEqual(result["grade"], 6)
+        self.assertFalse(result["passed"])
+        self.assertTrue(result["completed"])
+
+    def test_math_test_min_grade(self):
+        with patch.object(self.game, "save"):
+            result = self.game.finish_math_test(0)
+
+        self.assertEqual(result["score"], 0)
+        self.assertEqual(result["grade"], 1)
+        self.assertFalse(result["passed"])
+
+    def test_math_test_no_retake(self):
+        with patch.object(self.game, "save") as mock_save:
+            self.game.finish_math_test(3)
+            result = self.game.finish_math_test(5)
+
+        self.assertEqual(result["grade"], 6)
+        self.assertFalse(result["passed"])
+        mock_save.assert_called_once()
+
+    def test_math_test_start(self):
+        with patch.object(self.game, "save"):
+            self.game.start_math_test()
+
+        question_ids = self.game.state["math_test"]["question_ids"]
+
+        self.assertEqual(len(question_ids), 5)
+        self.assertEqual(len(set(question_ids)), 5)
+
+    def test_math_test_resume(self):
+        with patch.object(self.game, "save") as mock_save:
+            self.game.start_math_test()
+
+            first_questions = self.game.state["math_test"]["question_ids"].copy()
+
+            self.game.start_math_test()
+
+        self.assertEqual(
+            self.game.state["math_test"]["question_ids"],
+            first_questions
+        )
+        mock_save.assert_called_once()
+
+    def test_get_math_question(self):
+        self.game.state["math_test"]["question_ids"] = [0, 1, 2, 3, 4]
+
+        question = self.game.get_math_question()
+
+        self.assertEqual(
+            question["question"],
+            "Atrisini vienādojumu: 3x - 7 = 14"
+        )
+        self.assertEqual(len(question["options"]), 4)
+        self.assertNotIn("correct", question)
+
+    def test_get_math_question_before_start(self):
+        self.assertIsNone(self.game.get_math_question())
+
+    def test_get_math_question_after_finish(self):
+        with patch.object(self.game, "save"):
+            self.game.start_math_test()
+            self.game.finish_math_test(4)
+
+        self.assertIsNone(self.game.get_math_question())
+
+    def test_math_correct_answer(self):
+        self.game.state["math_test"]["question_ids"] = [0, 1, 2, 3, 4]
+
+        with patch.object(self.game, "save"):
+            result = self.game.answer_math_question(1)
+
+        self.assertTrue(result)
+        self.assertEqual(
+            self.game.state["math_test"]["correct_answers"], 1
+        )
+        self.assertEqual(
+            self.game.state["math_test"]["current_question"], 1
+        )
+
+    def test_math_wrong_answer(self):
+        self.game.state["math_test"]["question_ids"] = [0, 1, 2, 3, 4]
+
+        with patch.object(self.game, "save"):
+            result = self.game.answer_math_question(0)
+
+        self.assertFalse(result)
+        self.assertEqual(
+            self.game.state["math_test"]["correct_answers"], 0
+        )
+        self.assertEqual(
+            self.game.state["math_test"]["current_question"], 1
+        )
+
+    def test_math_test_full_completion(self):
+        self.game.state["math_test"]["question_ids"] = [0, 1, 2, 3, 4]
+
+        with patch.object(self.game, "save"):
+            for answer in [1, 2, 0, 3, 1]:
+                self.game.answer_math_question(answer)
+
+        math_test = self.game.state["math_test"]
+
+        self.assertTrue(math_test["completed"])
+        self.assertTrue(math_test["passed"])
+        self.assertEqual(math_test["correct_answers"], 5)
+        self.assertEqual(math_test["grade"], 10)
+
+    def test_load_old_save(self):
+        old_state = self.game.state.copy()
+        del old_state["math_test"]
+
+        with patch("backend.savegame.load_game",
+                   return_value=old_state):
+            self.game.load_game()
+
+        self.assertIn("math_test", self.game.state)
+        self.assertFalse(
+            self.game.state["math_test"]["completed"]
+        )
+        self.assertEqual(
+            self.game.state["math_test"]["grade"], 0
+        )
+
+    def test_math_test_load_progress(self):
+        self.game.state["math_test"]["question_ids"] = [0, 1, 2, 3, 4]
+
+        with patch.object(self.game, "save"):
+            self.game.answer_math_question(1)
+            self.game.answer_math_question(2)
+
+        saved_state = self.game.state
+
+        new_game = GameBackend([])
+        self.addCleanup(new_game.db.close)
+
+        with patch("backend.savegame.load_game",
+                   return_value=saved_state):
+            new_game.load_game()
+
+        math_test = new_game.state["math_test"]
+
+        self.assertEqual(math_test["current_question"], 2)
+        self.assertEqual(math_test["correct_answers"], 2)
+        self.assertFalse(math_test["completed"])
+
+        question = new_game.get_math_question()
+        self.assertEqual(
+            question["question"],
+            "Aprēķini: log₂(16)"
+        )
+
+    def test_math_classes_before_test(self):
+        self.assertFalse(self.game.needs_math_classes())
+
+    def test_math_classes_passed(self):
+        with patch.object(self.game, "save"):
+            self.game.finish_math_test(4)
+
+        self.assertFalse(self.game.needs_math_classes())
+        self.assertIn("math_passed", self.game.state["flags"])
+        self.assertNotIn("math_failed", self.game.state["flags"])
+
+    def test_math_classes_failed(self):
+        with patch.object(self.game, "save"):
+            self.game.finish_math_test(3)
+
+        self.assertTrue(self.game.needs_math_classes())
+        self.assertIn("math_failed", self.game.state["flags"])
+        self.assertNotIn("math_passed", self.game.state["flags"])
+
+    
 
 if __name__ == "__main__":
     unittest.main()
