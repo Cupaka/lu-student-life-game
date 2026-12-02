@@ -61,23 +61,26 @@ class GameBackend:
         self.save()
 
     def apply_effects(self, effects):
+        """Maina atribūtus un atgriež faktiskās izmaiņas."""
         changes = {}
         for attr, value in effects.items():
             value = max(-MAX_EFFECT, min(MAX_EFFECT, value))
             old_value = self.state["stats"][attr]
-            self.state["stats"][attr] = max(0, min(MAX_VALUE, old_value + value))
-            changes[attr] = value
+            new_value = max(0, min(MAX_VALUE, old_value + value))
+            self.state["stats"][attr] = new_value
+            changes[attr] = new_value - old_value
         return changes
 
     def choose(self, choice, event):
         changes = self.apply_effects(choice["effects"])
         if choice["set_flag"] and choice["set_flag"] not in self.state["flags"]:
             self.state["flags"].append(choice["set_flag"])
-        self.save()
+        next_id = choice["next_id"] or event["next_id"]
+        self.goto(next_id)
         return {
             "text": choice["result"] or "",
             "changes": changes,
-            "next_id": choice["next_id"] or event["next_id"],
+            "next_id": next_id,
         }
 
     def choose_exam_number(self, number):
