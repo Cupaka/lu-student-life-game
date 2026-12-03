@@ -1,0 +1,35 @@
+{
+  "name": "Students",
+  "look": {
+    "skin": 0,
+    "hair": 2,
+    "shirt": 1,
+    "pants": 3,
+    "hair_style": 1
+  },
+  "stats": {
+    "nauda": 3,
+    "dziviba": 3,
+    "energija": 5,
+    "estgriba": 5,
+    "motivacija": 5,
+    "labsajuta": 6,
+    "zinasanas": 6,
+    "sekmes": 5
+  },
+  "flags": [
+    "kojas",
+    "draugs"
+  ],
+  "event_id": "oct_kojas",
+  "exam": {},
+  "math_test": {
+    "completed": false,
+    "passed": false,
+    "score": 0,
+    "grade": 0,
+    "question_ids": [],
+    "current_question": 0,
+    "correct_answers": 0
+  }
+}

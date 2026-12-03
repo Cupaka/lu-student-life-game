@@ -1,6 +1,7 @@
 """Spēles stāvoklis un noteikumi, neatkarīgi no Pygame saskarnes."""
 import datetime
 import random
+from typing import Any
 
 import database
 import savegame
@@ -93,7 +94,7 @@ class GameBackend:
         }
 
     def new_state(self):
-        self.state = {
+        self.state: dict[str, Any] = {
             "name": "",
             "look": {key: 0 for key in self.look_keys},
             "stats": {attr: START_VALUE for attr in database.ATTRIBUTES},
@@ -110,21 +111,30 @@ class GameBackend:
         return savegame.load_game() is not None
 
     def load_game(self):
-        self.state = savegame.load_game()
-        if self.state is not None:
-            self.state.setdefault("math_test", self.new_math_test())
+        state = savegame.load_game()
+        if state is None:
+            raise FileNotFoundError("Nav atrasta saglabāta spēle.")
+        if not isinstance(state, dict):
+            raise ValueError("Saglabātās spēles datu formāts nav derīgs.")
+        self.state = state
         return self.state
 
     def delete_save(self):
         savegame.delete_save()
 
-    def get_current_event(self):
-        return database.get_event(self.db, self.state["event_id"])
+    def _get_event(self, event_id: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        event_data = database.get_event(self.db, event_id)
+        if event_data is None:
+            raise LookupError(f"Datubāzē nav atrasts notikums: {event_id}")
+        return event_data
+
+    def get_current_event(self) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        return self._get_event(self.state["event_id"])
 
     def goto(self, event_id):
         """Pāriet uz notikumu, izlaižot notikumus bez vajadzīgā karoga."""
         while event_id:
-            event, _ = database.get_event(self.db, event_id)
+            event, _ = self._get_event(event_id)
             if event["require_flag"] and event["require_flag"] not in self.state["flags"]:
                 event_id = event["next_id"]
                 continue
