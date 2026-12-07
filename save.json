@@ -1,23 +1,35 @@
 {
   "name": "Students",
   "look": {
-    "skin": 1,
-    "hair": 1,
+    "skin": 0,
+    "hair": 2,
     "shirt": 1,
-    "pants": 2,
-    "hair_style": 0
+    "pants": 3,
+    "hair_style": 1
   },
   "stats": {
-    "nauda": 5,
-    "dziviba": 5,
+    "nauda": 3,
+    "dziviba": 3,
     "energija": 5,
     "estgriba": 5,
     "motivacija": 5,
-    "labsajuta": 5,
-    "zinasanas": 5,
+    "labsajuta": 6,
+    "zinasanas": 6,
     "sekmes": 5
   },
-  "flags": [],
-  "event_id": "contract",
-  "exam": {}
+  "flags": [
+    "kojas",
+    "draugs"
+  ],
+  "event_id": "oct_kojas",
+  "exam": {},
+  "math_test": {
+    "completed": false,
+    "passed": false,
+    "score": 0,
+    "grade": 0,
+    "question_ids": [],
+    "current_question": 0,
+    "correct_answers": 0
+  }
 }
