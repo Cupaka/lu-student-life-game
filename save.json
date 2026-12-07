@@ -1,0 +1,23 @@
+{
+  "name": "Students",
+  "look": {
+    "skin": 1,
+    "hair": 1,
+    "shirt": 1,
+    "pants": 2,
+    "hair_style": 0
+  },
+  "stats": {
+    "nauda": 5,
+    "dziviba": 5,
+    "energija": 5,
+    "estgriba": 5,
+    "motivacija": 5,
+    "labsajuta": 5,
+    "zinasanas": 5,
+    "sekmes": 5
+  },
+  "flags": [],
+  "event_id": "contract",
+  "exam": {}
+}
