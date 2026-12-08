@@ -116,6 +116,8 @@ class GameBackend:
             raise FileNotFoundError("Nav atrasta saglabāta spēle.")
         if not isinstance(state, dict):
             raise ValueError("Saglabātās spēles datu formāts nav derīgs.")
+        # Veciem saglabājumiem (pirms matemātikas testa) pieliek tukšu testa stāvokli
+        state.setdefault("math_test", self.new_math_test())
         self.state = state
         return self.state
 

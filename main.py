@@ -6,13 +6,17 @@ Palaišana:   python main.py
 Bibliotēkas: pygame, pillow, json, sqlite3, datetime, random, math, os
 """
 import math
+import os
 import random
 import datetime
 import pygame
 
 import database
 import character
-from backend import GameBackend, MAX_VALUE
+from backend import GameBackend, MAX_VALUE, MATH_QUESTION_COUNT
+
+# Mape, kurā atrodas main.py — lai bildes atrodas arī tad, ja spēli palaiž no citas mapes
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 # -------------------------- IESTATĪJUMI --------------------------
@@ -145,19 +149,20 @@ class Game:
         self.scene = "menu"
         self.char_surface = character.build_character(self.state["look"])
         
-        self.location_images = {
-            "raina": pygame.image.load(
-                "assets/locations/LU-rainabulvaris.jpg"
-            ).convert(),
-
-            "jelgavas": pygame.image.load(
-                "assets/locations/LU-dabasmaja.jpg"
-            ).convert(),
-
-            "lekciju_telpa": pygame.image.load(
-                "assets/locations/LU-zinatnumaja.jpg"
-            ).convert()
+        # Lokāciju bildes (assets/locations). Atslēga = notikuma "location" no database.py
+        location_files = {
+            "raina": "LU-rainabulvaris.jpg",
+            "jelgavas": "LU-dabasmaja.jpg",
+            "lekciju_telpa": "LU-zinatnumaja.jpg",
         }
+        self.location_images = {}
+        for location, filename in location_files.items():
+            path = os.path.join(BASE_DIR, "assets", "locations", filename)
+            if os.path.exists(path):
+                self.location_images[location] = pygame.image.load(path).convert()
+
+        # Matemātikas testa atgriezeniskā saite ("Pareizi!" / "Nepareizi")
+        self.math_feedback = ""
 
     @property
     def state(self):
@@ -177,7 +182,8 @@ class Game:
     def load_current_event(self):
         self.event, self.choices = self.backend.get_current_event()
         self.scene = {"choice": "event", "number": "number",
-                      "minigame": "minigame", "end": "end"}[self.event["type"]]
+                      "minigame": "minigame", "math_test": "math_test",
+                      "end": "end"}[self.event["type"]]
         self.buttons = []
         
         if self.scene == "event":
@@ -216,6 +222,10 @@ class Game:
         elif self.scene == "minigame":
             self.start_minigame()
             
+        # Ja notikums ir matemātikas tests
+        elif self.scene == "math_test":
+            self.start_math_test()
+
         # Ja spēle beigusies, parādas poga, lai sāktu no jauna
         elif self.scene == "end":
             self.buttons = [Button((WIDTH // 2 - 150, HEIGHT - 100, 300, 55), "Sākt no jauna", "restart")]
@@ -288,6 +298,72 @@ class Game:
         self.next_after_result = self.event["next_id"]
         self.scene = "result"
         self.buttons = [Button((WIDTH - 320, HEIGHT - 90, 260, 55), "Tālāk  →", "next")]
+
+    # -------------------- Matemātikas tests -----------------------
+    # Jautājumi, pareizās atbildes un vērtēšana ir backend.py — šeit tikai ekrāns un pogas.
+
+    def start_math_test(self):
+        self.backend.start_math_test()      # izvēlas 5 jautājumus (vai turpina saglabāto testu)
+        self.math_feedback = ""
+        if self.backend.state["math_test"]["completed"]:
+            self.show_math_result()         # tests jau izpildīts (piem. ielādēta saglabāta spēle)
+        else:
+            self.build_math_buttons()
+
+    def build_math_buttons(self):
+        """4 atbilžu pogas 2x2 režģī labā paneļa apakšā."""
+        question = self.backend.get_math_question()
+        self.math_question = question
+        self.buttons = []
+        button_height, gap = 46, 10
+        width = (RIGHT_PANEL.width - 40 - gap) // 2
+        start_y = RIGHT_PANEL.bottom - 15 - 2 * button_height - gap
+        for i, option in enumerate(question["options"]):
+            x = RIGHT_PANEL.x + 20 + (i % 2) * (width + gap)
+            y = start_y + (i // 2) * (button_height + gap)
+            self.buttons.append(Button((x, y, width, button_height), option, i))
+
+    def answer_math(self, index):
+        is_correct = self.backend.answer_math_question(index)
+        self.math_feedback = "Pareizi!" if is_correct else "Nepareizi."
+        if self.backend.state["math_test"]["completed"]:
+            self.show_math_result()
+        else:
+            self.build_math_buttons()
+
+    def show_math_result(self):
+        test = self.backend.state["math_test"]
+        if test["passed"]:
+            message = "Pasniedzējs pamāj: \"Labi, pamati ir.\""
+        else:
+            message = ("Ne pārāk labi... Tev būs jāapmeklē papildu matemātikas nodarbības.")
+        self.result_text = (f"Pareizas atbildes: {test['correct_answers']}/{MATH_QUESTION_COUNT}\n"
+                            f"Punkti: {test['score']}  —  Atzīme: {test['grade']}\n\n{message}")
+        self.result_changes = {}
+        self.next_after_result = self.event["next_id"]
+        self.scene = "result"
+        self.buttons = [Button((WIDTH - 320, HEIGHT - 90, 260, 55), "Tālāk  →", "next")]
+
+    def draw_math_test(self):
+        """Jautājuma logs virs atbilžu pogām (līdzīgi kā draw_event_dialog)."""
+        button_top = min(b.rect.top for b in self.buttons)
+        box = pygame.Rect(RIGHT_PANEL.x + 40, button_top - 175, RIGHT_PANEL.width - 80, 160)
+        draw_panel(self.screen, box, COLORS["dialog"])
+
+        number = self.backend.state["math_test"]["current_question"] + 1
+        title = self.f_mid.render(f"{self.event['title']}  —  {number}/{MATH_QUESTION_COUNT}",
+                                  True, COLORS["text"])
+        self.screen.blit(title, (box.x + 20, box.y + 15))
+
+        if self.math_feedback:
+            color = COLORS["success"] if self.math_feedback == "Pareizi!" else COLORS["danger"]
+            fb = self.f_small.render(f"Iepriekšējā atbilde: {self.math_feedback}", True, color)
+            self.screen.blit(fb, (box.right - fb.get_width() - 20, box.y + 20))
+
+        y = box.y + 65
+        for line in wrap_text(self.math_question["question"], font(28, True), box.width - 40):
+            self.screen.blit(font(28, True).render(line, True, COLORS["accent_light"]), (box.x + 20, y))
+            y += 36
 
     # -------------------- Tēla izveidošana -----------------------
     def open_creator(self):
@@ -369,6 +445,8 @@ class Game:
             if b.clicked(e):
                 if self.scene == "event":
                     self.choose(b.value)
+                elif self.scene == "math_test":
+                    self.answer_math(b.value)
                 elif self.scene == "result":
                     over = self.backend.check_game_over()
                     if over:
@@ -889,6 +967,9 @@ class Game:
         if self.scene == "event":
             self.draw_location_image()
             self.draw_event_dialog()
+        elif self.scene == "math_test":
+            self.draw_location_image()
+            self.draw_math_test()
         elif self.scene == "result":
             self.draw_result_screen()
         elif self.scene == "number":

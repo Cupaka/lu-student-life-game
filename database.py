@@ -10,6 +10,10 @@ import os
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "events.db")
 
+# Palielini šo skaitli katru reizi, kad maini notikumus seed() funkcijā.
+# Tad visiem komandas biedriem events.db pārbūvēsies automātiski pie spēles palaišanas.
+SEED_VERSION = 2
+
 # Atribūti no dizaina dokumenta
 ATTRIBUTES = [
     "nauda", "dziviba", "energija", "estgriba",
@@ -36,7 +40,7 @@ def create_tables(conn):
         location      TEXT NOT NULL,      -- fona bilde (skat. LOCATIONS main.py)
         title         TEXT,
         text          TEXT NOT NULL,
-        type          TEXT DEFAULT 'choice',  -- choice | number | minigame | end
+        type          TEXT DEFAULT 'choice',  -- choice | number | minigame | math_test | end
         next_id       TEXT,               -- kur iet tālāk (ja izvēlei nav sava next_id)
         require_flag  TEXT                -- notikums rādās TIKAI, ja šis flags ir uzlikts
     );
@@ -123,12 +127,30 @@ def seed(conn):
 
     add_event(conn, "day1_greet", "2026-09-01", "raina", "Jauns cilvēks",
         "Pie tevis pienāk kāds cilvēks un sasveicinās.",
-        next_id="oct_kojas", choices=[
+        next_id="sep_math_test", choices=[
             {"text": "Sasveicinies atpakaļ", "effects": {"labsajuta": 1},
              "set_flag": "draugs",
              "result": "Jūs samaināties kontaktiem. Tagad būs kam paprasīt, ja kaut ko nezini!"},
             {"text": "Noignorē", "effects": {"labsajuta": -1},
              "result": "Cilvēks aiziet. Visu pirmo kursu tev nebūs neviena, kam paprasīt palīdzību."},
+        ])
+
+    # Matemātikas ievadtests — jautājumi un vērtēšana ir backend.py (MATH_QUESTIONS).
+    # Pēc testa backend uzliek flagu 'math_passed' vai 'math_failed'.
+    add_event(conn, "sep_math_test", "2026-09-08", "lekciju_telpa", "Matemātikas ievadtests",
+        "Pirmajā matemātikas lekcijā pasniedzējs izdala testu: \"Gribu redzēt, ko jūs atceraties "
+        "no skolas.\" 5 jautājumi, katrs 2 punkti. Lai nokārtotu, vajag vismaz 7.",
+        type="math_test", next_id="sep_math_classes")
+
+    # Rādās TIKAI, ja tests netika nokārtots (backend.needs_math_classes())
+    add_event(conn, "sep_math_classes", "2026-09-15", "lekciju_telpa", "Papildu matemātika",
+        "Testa rezultāts nebija labs. Tev piedāvā papildu matemātikas nodarbības "
+        "otrdienās plkst. 18:00.",
+        next_id="oct_kojas", require_flag="math_failed", choices=[
+            {"text": "Iet uz nodarbībām", "effects": {"zinasanas": 2, "energija": -1},
+             "result": "Garas otrdienas, bet beidzot saproti logaritmus."},
+            {"text": "Izlaist — gan jau pats tikšu galā", "effects": {"labsajuta": 1, "sekmes": -1},
+             "result": "Brīvs vakars. Matemātika gan pati no sevis neiemācīsies."},
         ])
 
     # Šis notikums rādās TIKAI, ja paņēmi kojas (require_flag='kojas')
@@ -194,8 +216,11 @@ def init_db(reset=False):
     is_new = not os.path.exists(DB_PATH)
     conn = connect()
     create_tables(conn)
-    if is_new or reset:
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if is_new or reset or version < SEED_VERSION:
         seed(conn)
+        conn.execute(f"PRAGMA user_version = {SEED_VERSION}")
+        conn.commit()
     return conn
 
 
