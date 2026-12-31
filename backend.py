@@ -100,6 +100,7 @@ class GameBackend:
             "stats": {attr: START_VALUE for attr in database.ATTRIBUTES},
             "flags": [],
             "event_id": "contract",
+            "location_hub_event_id": None,
             "exam": {},
             "math_test": self.new_math_test(),
         }
@@ -118,6 +119,7 @@ class GameBackend:
             raise ValueError("Saglabātās spēles datu formāts nav derīgs.")
         # Veciem saglabājumiem (pirms matemātikas testa) pieliek tukšu testa stāvokli
         state.setdefault("math_test", self.new_math_test())
+        state.setdefault("location_hub_event_id", None)
         self.state = state
         return self.state
 

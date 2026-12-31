@@ -96,6 +96,33 @@ STAT_COLORS = {
     "sekmes": "status_luck",
 }
 
+LOCATION_CARDS = (
+    ("jelgavas_7", "Jelgavas ielas 7. stāvs", "LU-dabasmaja.jpg"),
+    ("ednica", "Ēdnīca", "LU-rainabulvaris.jpg"),
+    ("tualete", "Tualete", "LU-zinatnumaja.jpg"),
+    ("ara", "Ārā pie skolas", "begin_screen.jpg"),
+    ("biblioteka", "Bibliotēka", "dokumenta_parakstisana.jpg"),
+    ("macibu_labosana", "Mācību labošana", "LU-zinatnumaja.jpg"),
+)
+
+LOCATION_STORIES = {
+    "jelgavas_7": ("location_jelgavas_7", "location_jelgavas_7_2"),
+    "ednica": ("location_ednica", "location_ednica_2"),
+    "tualete": ("location_tualete", "location_tualete_2"),
+    "ara": ("location_ara", "location_ara_2"),
+    "biblioteka": ("location_biblioteka", "location_biblioteka_2"),
+    "macibu_labosana": (
+        "location_macibu_labosana",
+        "location_macibu_labosana_2",
+    ),
+}
+LOCATION_CARD_POSITIONS = (
+    (70, 160), (460, 160), (850, 160),
+    (70, 390), (460, 390), (850, 390)
+)
+LOCATION_CARD_SIZE = (360, 198)
+ENDLESS_LOCATION_IDS = {"macibu_labosana"}
+
 
 # -------------------------- PALĪGFUNKCIJAS --------------------------
 
@@ -125,6 +152,30 @@ def draw_panel(surf, rect, color=None, radius=16):
     s = pygame.Surface(rect.size, pygame.SRCALPHA)
     pygame.draw.rect(s, color, s.get_rect(), border_radius=radius)
     surf.blit(s, rect.topleft)
+
+def cover_image(image, size):
+    scale = max(size[0] / image.get_width(), size[1] / image.get_height())
+    scaled_size = (
+        round(image.get_width() * scale),
+        round(image.get_height() * scale)
+    )
+    scaled = pygame.transform.smoothscale(image, scaled_size)
+    crop = pygame.Rect(0, 0, *size)
+    crop.center = scaled.get_rect().center
+    return scaled.subsurface(crop).copy()
+
+def rounded_image(image, radius=14):
+    rounded = pygame.Surface(image.get_size(), pygame.SRCALPHA)
+    rounded.blit(image, (0, 0))
+    mask = pygame.Surface(image.get_size(), pygame.SRCALPHA)
+    pygame.draw.rect(
+        mask,
+        (255, 255, 255, 255),
+        mask.get_rect(),
+        border_radius=radius
+    )
+    rounded.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    return rounded
 
 # Pārveido datumu no ISO formāta uz cilvēkam saprotamam
 def pretty_date(iso):
@@ -164,6 +215,7 @@ class Game:
         pygame.init()
         pygame.display.set_caption("Latvijas universitātes studenta dzīve")
         self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
+        self.cursor_shape = pygame.SYSTEM_CURSOR_ARROW
         menu_image_path = os.path.join(
             BASE_DIR, "assets", "locations", "begin_screen.jpg"
         )
@@ -182,6 +234,23 @@ class Game:
         self.menu_background_rect = self.menu_background.get_rect(
             center=(WIDTH // 2, HEIGHT // 2)
         )
+        location_card_sources = {}
+        self.location_card_images = {}
+        self.location_card_hover_images = {}
+        for location_id, _, filename in LOCATION_CARDS:
+            if filename not in location_card_sources:
+                path = os.path.join(BASE_DIR, "assets", "locations", filename)
+                location_card_sources[filename] = pygame.image.load(path).convert()
+            cropped = cover_image(location_card_sources[filename], (350, 142))
+            self.location_card_images[location_id] = rounded_image(cropped, 14)
+            hover_cropped = cover_image(
+                location_card_sources[filename],
+                (358, 150)
+            )
+            self.location_card_hover_images[location_id] = rounded_image(
+                hover_cropped,
+                14
+            )
         self.clock = pygame.time.Clock()
         self.backend = GameBackend(character.OPTIONS)
         self.f_big, self.f_mid, self.f_small = font(40, True), font(26), font(20)
@@ -222,12 +291,43 @@ class Game:
     # Notikumu ielāde
     def load_current_event(self):
         self.event, self.choices = self.backend.get_current_event()
-        self.scene = {"choice": "event", "number": "number",
-                      "minigame": "minigame", "math_test": "math_test",
-                      "end": "end"}[self.event["type"]]
+        self.scene = {
+            "choice": "event",
+            "number": "number",
+            "minigame": "minigame",
+            "math_test": "math_test",
+            "locations": "locations",
+            "location_story": "location_story",
+            "end": "end",
+        }[self.event["type"]]
         self.buttons = []
-        
-        if self.scene == "event":
+
+        if self.scene == "locations":
+            if not self.event["next_id"]:
+                raise ValueError(
+                    "Brīvā laika notikumam nav norādīts nākamais sižeta notikums."
+                )
+            self.state["location_hub_event_id"] = self.event["id"]
+            self.buttons = [
+                Button(
+                    (WIDTH // 2 - 120, HEIGHT - 96, 240, 52),
+                    "Pabeigt",
+                    "finish_locations"
+                )
+            ]
+        elif self.scene == "location_story":
+            hub_event_id = self.state.get("location_hub_event_id")
+            if not hub_event_id:
+                raise ValueError(
+                    "Lokācijas stāstam nav norādīts atgriešanās notikums."
+                )
+            if not self.choices:
+                raise ValueError("Lokācijas stāstam nav pievienotu izvēļu.")
+            self.event["next_id"] = hub_event_id
+            for choice in self.choices:
+                choice["next_id"] = hub_event_id
+
+        if self.scene in ("event", "location_story"):
             button_height = 42
             button_gap = 8
 
@@ -253,7 +353,6 @@ class Game:
                 )
 
                 start_y += button_height + button_gap
-                
         # Ja notikums ir skaitļa ievades ekrāns
         elif self.scene == "number":
             self.number_text = ""
@@ -279,6 +378,28 @@ class Game:
         self.next_after_result = result["next_id"]
         self.scene = "result"
         self.buttons = [Button((WIDTH - 320, HEIGHT - 90, 260, 55), "Tālāk  →", "next")]
+
+    def has_failing_grade(self):
+        math_test = self.state.get("math_test", {})
+        exam_grade = self.state.get("exam", {}).get("grade")
+        failed_math = math_test.get("completed") and not math_test.get("passed")
+        return failed_math or (
+            isinstance(exam_grade, int) and exam_grade < 4
+        )
+
+    def available_location_story(self, location_id):
+        stories = LOCATION_STORIES[location_id]
+        is_endless = location_id in ENDLESS_LOCATION_IDS
+        if is_endless and not self.has_failing_grade():
+            return None
+
+        completed_flags = self.state["flags"]
+        for story_id in stories:
+            if f"{story_id}_completed" not in completed_flags:
+                return story_id
+        if is_endless:
+            return stories[0]
+        return None
 
     # eksāmena biļete (skaitlis 1-26)
     def submit_number(self):
@@ -472,6 +593,28 @@ class Game:
                         self.char_surface = character.build_character(self.state["look"])
             return
 
+        if self.scene == "locations":
+            if e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
+                for (location_id, _, _), (x, y) in zip(
+                    LOCATION_CARDS,
+                    LOCATION_CARD_POSITIONS
+                ):
+                    card = pygame.Rect(x, y, *LOCATION_CARD_SIZE)
+                    if card.collidepoint(e.pos):
+                        story_id = self.available_location_story(location_id)
+                        if story_id:
+                            self.state["location_hub_event_id"] = self.event["id"]
+                            self.goto(story_id)
+                        return
+
+            for button in self.buttons:
+                if button.clicked(e) and button.value == "finish_locations":
+                    next_event_id = self.event["next_id"]
+                    self.state["location_hub_event_id"] = None
+                    self.goto(next_event_id)
+                    return
+            return
+
         if self.scene == "number" and e.type == pygame.KEYDOWN:
             if e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                 self.submit_number()
@@ -488,6 +631,8 @@ class Game:
         for b in self.buttons:
             if b.clicked(e):
                 if self.scene == "event":
+                    self.choose(b.value)
+                elif self.scene == "location_story":
                     self.choose(b.value)
                 elif self.scene == "math_test":
                     self.answer_math(b.value)
@@ -922,22 +1067,7 @@ class Game:
                 image,
                 (rect.width, rect.height)
             )
-            rounded_image = pygame.Surface(rect.size, pygame.SRCALPHA)
-            rounded_image.blit(image, (0, 0))
-
-            mask = pygame.Surface(rect.size, pygame.SRCALPHA)
-            pygame.draw.rect(
-                mask,
-                (255, 255, 255, 255),
-                mask.get_rect(),
-                border_radius=14
-            )
-            rounded_image.blit(
-                mask,
-                (0, 0),
-                special_flags=pygame.BLEND_RGBA_MULT
-            )
-            self.screen.blit(rounded_image, rect.topleft)
+            self.screen.blit(rounded_image(image, 14), rect.topleft)
 
         else:
             pygame.draw.rect(
@@ -954,6 +1084,129 @@ class Game:
             2,
             border_radius=14
         )
+
+    def draw_location_screen(self):
+        self.screen.blit(self.menu_background, self.menu_background_rect)
+        overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        overlay.fill((20, 25, 22, 125))
+        self.screen.blit(overlay, (0, 0))
+
+        panel = pygame.Rect(45, 35, WIDTH - 90, HEIGHT - 70)
+        draw_panel(self.screen, panel, color=(31, 42, 34, 235), radius=28)
+        pygame.draw.rect(
+            self.screen,
+            COLORS["accent"],
+            panel,
+            2,
+            border_radius=28
+        )
+
+        title = font(34, True).render(
+            "Brīvais laiks",
+            True,
+            (246, 240, 228)
+        )
+        self.screen.blit(title, title.get_rect(center=(WIDTH // 2, 79)))
+        subtitle = self.f_small.render(
+            "Izvēlies, kur pavadīt brīvo laiku",
+            True,
+            (218, 215, 193)
+        )
+        self.screen.blit(subtitle, subtitle.get_rect(center=(WIDTH // 2, 120)))
+
+        card_width, card_height = LOCATION_CARD_SIZE
+        for (location_id, label, _), (x, y) in zip(
+            LOCATION_CARDS,
+            LOCATION_CARD_POSITIONS
+        ):
+            available = self.available_location_story(location_id) is not None
+            card = pygame.Rect(x, y, card_width, card_height)
+            hovered = available and card.collidepoint(pygame.mouse.get_pos())
+            draw_panel(
+                self.screen,
+                card,
+                color=(
+                    COLORS["left_panel_card"]
+                    if available else (185, 183, 170, 255)
+                ),
+                radius=16
+            )
+            image = (
+                self.location_card_hover_images[location_id]
+                if hovered else self.location_card_images[location_id]
+            )
+            self.screen.blit(
+                image,
+                (x + 1, y + 1) if hovered else (x + 5, y + 5)
+            )
+            if not available:
+                disabled_overlay = pygame.Surface((350, 142), pygame.SRCALPHA)
+                disabled_overlay.fill((70, 75, 67, 150))
+                self.screen.blit(disabled_overlay, (x + 5, y + 5))
+            pygame.draw.rect(
+                self.screen,
+                (
+                    COLORS["accent_light"]
+                    if hovered else
+                    COLORS["accent"]
+                    if available else (123, 124, 111)
+                ),
+                card,
+                3 if hovered else 2,
+                border_radius=16
+            )
+            label_area = pygame.Rect(x + 8, y + 151, card_width - 16, 40)
+            if hovered:
+                draw_panel(
+                    self.screen,
+                    label_area,
+                    color=(255, 242, 215, 255),
+                    radius=8
+                )
+            rendered_label = font(20 if hovered else 19, True).render(
+                label,
+                True,
+                (
+                    COLORS["button_border"]
+                    if hovered else
+                    COLORS["left_text"]
+                    if available else (106, 104, 94)
+                )
+            )
+            self.screen.blit(
+                rendered_label,
+                rendered_label.get_rect(center=label_area.center)
+            )
+
+        for button in self.buttons:
+            button.draw(self.screen)
+
+
+    def set_cursor(self, cursor):
+        if self.cursor_shape != cursor:
+            pygame.mouse.set_cursor(cursor)
+            self.cursor_shape = cursor
+
+    def update_cursor(self, buttons):
+        mouse_pos = pygame.mouse.get_pos()
+        cursor = pygame.SYSTEM_CURSOR_ARROW
+
+        if any(button.rect.collidepoint(mouse_pos) for button in buttons):
+            cursor = pygame.SYSTEM_CURSOR_HAND
+        elif self.scene == "locations":
+            for (location_id, _, _), (x, y) in zip(
+                LOCATION_CARDS,
+                LOCATION_CARD_POSITIONS
+            ):
+                card = pygame.Rect(x, y, *LOCATION_CARD_SIZE)
+                if (
+                    self.available_location_story(location_id) is not None
+                    and card.collidepoint(mouse_pos)
+                ):
+                    cursor = pygame.SYSTEM_CURSOR_HAND
+                    break
+
+        self.set_cursor(cursor)
 
 
     def draw_character(self):
@@ -994,6 +1247,9 @@ class Game:
         self.screen.blit(char, (x, y))
 
     def draw(self):
+        buttons = self.menu_buttons() if self.scene == "menu" else self.buttons
+        self.update_cursor(buttons)
+
         if self.scene == "menu":
             self.screen.blit(self.menu_background, self.menu_background_rect)
             overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
@@ -1039,7 +1295,7 @@ class Game:
                 3
             )
 
-            for b in self.menu_buttons():
+            for b in buttons:
                 b.draw(self.screen)
             return
 
@@ -1173,6 +1429,10 @@ class Game:
                 b.draw(self.screen)
             return
 
+        if self.scene == "locations":
+            self.draw_location_screen()
+            return
+
         self.screen.fill(COLORS["background"])
 
         self.draw_game_layout()
@@ -1181,7 +1441,7 @@ class Game:
         self.draw_character()
         self.draw_stats()
 
-        if self.scene == "event":
+        if self.scene in ("event", "location_story"):
             self.draw_location_image()
             self.draw_event_dialog()
         elif self.scene == "math_test":

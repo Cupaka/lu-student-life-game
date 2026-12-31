@@ -12,7 +12,7 @@ DB_PATH = os.path.join(os.path.dirname(__file__), "events.db")
 
 # Palielini šo skaitli katru reizi, kad maini notikumus seed() funkcijā.
 # Tad visiem komandas biedriem events.db pārbūvēsies automātiski pie spēles palaišanas.
-SEED_VERSION = 2
+SEED_VERSION = 5
 
 # Atribūti no dizaina dokumenta
 ATTRIBUTES = [
@@ -40,7 +40,7 @@ def create_tables(conn):
         location      TEXT NOT NULL,      -- fona bilde (skat. LOCATIONS main.py)
         title         TEXT,
         text          TEXT NOT NULL,
-        type          TEXT DEFAULT 'choice',  -- choice | number | minigame | math_test | end
+        type          TEXT DEFAULT 'choice',  -- choice | number | minigame | math_test | locations | location_story | end
         next_id       TEXT,               -- kur iet tālāk (ja izvēlei nav sava next_id)
         require_flag  TEXT                -- notikums rādās TIKAI, ja šis flags ir uzlikts
     );
@@ -163,15 +163,201 @@ def seed(conn):
              "result": "Sarežģīti, bet kaut ko tomēr iemācījies."},
         ])
 
-    add_event(conn, "oct_jelgavas", "2026-10-15", "jelgavas", "Jelgavas iela",
-        "Tev ir 1,5 h brīvs starp lekcijām Jelgavas ielā.",
-        next_id="exam_queue", choices=[
-            {"text": "Uz 7. stāvu spēlēt ping pong", "effects": {"labsajuta": 2, "energija": -1},
-             "result": "Tu uzvari 2 no 3 spēlēm!"},
-            {"text": "Mācīties bibliotēkā", "effects": {"zinasanas": 2, "motivacija": -1},
-             "result": "Produktīvi, kaut garlaicīgi."},
-            {"text": "Iet paēst", "effects": {"estgriba": -2, "nauda": -1, "energija": 1},
-             "result": "Pilns vēders, tukšāks maks."},
+    add_event(conn, "oct_jelgavas", "2026-10-15", "jelgavas", "Brīvais laiks",
+        "Izvēlies, kur doties.",
+        type="locations", next_id="exam_queue")
+
+    add_event(conn, "location_jelgavas_7", "2026-10-15", "jelgavas",
+        "Pingpongs septītajā stāvā",
+        "Septītajā stāvā pie galda jau spēlē divi studenti. Bumbiņa aizripo līdz tev, "
+        "un viens no viņiem pasmaida: \"Pievienosies?\"",
+        type="location_story", next_id="oct_jelgavas", choices=[
+            {"text": "Piedāvā uzspēlēt līdz trim punktiem",
+             "effects": {"labsajuta": 1, "energija": -1},
+             "result": "Spēle ievelkas ilgāk, nekā plānots. Zaudē pēdējo punktu, "
+                       "bet visi par to pasmejas.",
+             "set_flag": "location_jelgavas_7_completed"},
+            {"text": "Pajautā, vai vari pievienoties nākamajai spēlei",
+             "effects": {"motivacija": 1, "labsajuta": 1},
+             "result": "Tevi labprāt pieņem komandā, un pēc pāris izspēlēm "
+                       "jau jūties kā savējais.",
+             "set_flag": "location_jelgavas_7_completed"},
+        ])
+
+    add_event(conn, "location_ednica", "2026-10-15", "jelgavas", "Pusdienas ēdnīcā",
+        "Pie kases pamani, ka dienas piedāvājums ir dārgāks, nekā gaidīji. "
+        "Tomēr rinda aiz tevis kļūst arvien garāka.",
+        type="location_story", next_id="oct_jelgavas", choices=[
+            {"text": "Paņem pilnas pusdienas",
+             "effects": {"nauda": -1, "estgriba": -2, "energija": 1},
+             "result": "Silts ēdiens dod spēku nākamajai lekcijai, lai gan maks kļūst vieglāks.",
+             "set_flag": "location_ednica_completed"},
+            {"text": "Izvēlies lētāku uzkodu un saglabā daļu naudas",
+             "effects": {"nauda": -1, "estgriba": -1},
+             "result": "Ātri paēd, un vēl paliek nauda rītdienai.",
+             "set_flag": "location_ednica_completed"},
+        ])
+
+    add_event(conn, "location_tualete", "2026-10-15", "jelgavas",
+        "Aizmirstā studenta apliecība",
+        "Pie izlietnes pamani studenta apliecību. Tās īpašnieks jau ir izgājis "
+        "un gaitenī vairs nav redzams.",
+        type="location_story", next_id="oct_jelgavas", choices=[
+            {"text": "Aiznes apliecību tuvākajai administrācijai",
+             "effects": {"labsajuta": 1, "motivacija": 1},
+             "result": "Administrācijas darbiniece pateicas un apsola sazināties ar īpašnieku.",
+             "set_flag": "location_tualete_completed"},
+            {"text": "Noliec to redzamā vietā pie izlietnes",
+             "effects": {"energija": 1},
+             "result": "Tu steidzies uz lekciju, cerot, ka īpašnieks to pamanīs.",
+             "set_flag": "location_tualete_completed"},
+        ])
+
+    add_event(conn, "location_ara", "2026-10-15", "raina",
+        "Vējš pie fakultātes",
+        "Pie izejas vēja brāzma izpūš no kursabiedra rokām pierakstus. Lapas slīd "
+        "pa ietvi dažādos virzienos.",
+        type="location_story", next_id="oct_jelgavas", choices=[
+            {"text": "Palīdzi salasīt visas lapas",
+             "effects": {"labsajuta": 1, "energija": -1},
+             "result": "Jūs kopā salasāt pierakstus, un kursabiedrs iedod tev savas piezīmes.",
+             "set_flag": "location_ara_completed"},
+            {"text": "Padod tuvāko lapu un dodies tālāk",
+             "effects": {"energija": 1, "motivacija": 1},
+             "result": "Tu vismaz paspēji uz nākamo lekciju bez kavēšanās.",
+             "set_flag": "location_ara_completed"},
+        ])
+
+    add_event(conn, "location_biblioteka", "2026-10-15", "lekciju_telpa",
+        "Nelaime bibliotēkā",
+        "Tu skaties grāmatas un, velkot vienu no plaukta, netīšām aizķer lapu. "
+        "Stūrītis pārplīst. Bibliotekāre ir tepat netālu.",
+        type="location_story", next_id="oct_jelgavas", choices=[
+            {"text": "Atzīsties bibliotekārei un piedāvā atlīdzināt bojājumu",
+             "effects": {"nauda": -1, "labsajuta": 1},
+             "result": "Bibliotekāre novērtē godīgumu un paskaidro, kā grāmatu salabot.",
+             "set_flag": "location_biblioteka_completed"},
+            {"text": "Klusi noliec grāmatu atpakaļ plauktā",
+             "effects": {"labsajuta": -1, "sekmes": -1},
+             "result": "Neviens nepamana, bet visu atlikušo dienu par to domā.",
+             "set_flag": "location_biblioteka_completed"},
+        ])
+
+    add_event(conn, "location_macibu_labosana", "2026-10-15", "lekciju_telpa",
+        "Papildu mācību nodarbība",
+        "Pasniedzējs pamana tavu nesekmīgo atzīmi un piedāvā kopā iziet cauri "
+        "vienam uzdevumam. Ar ko sāksi?",
+        type="location_story", next_id="oct_jelgavas", choices=[
+            {"text": "Lūdz parādīt uzdevumu pa soļiem",
+             "effects": {"zinasanas": 1, "energija": -1},
+             "result": "Pēc viena piemēra tēma kļūst saprotamāka. Vari atgriezties "
+                       "uz vēl vienu mācību nodarbību jebkurā pārtraukumā.",
+             "set_flag": "location_macibu_labosana_completed"},
+            {"text": "Mēģini uzdevumu atrisināt pats un pēc tam pārbaudi",
+             "effects": {"zinasanas": 1, "motivacija": 1},
+             "result": "Dažas lietas izdodas pašam, un pasniedzējs palīdz saprast kļūdu.",
+             "set_flag": "location_macibu_labosana_completed"},
+        ])
+
+    add_event(conn, "location_jelgavas_7_2", "2026-10-15", "jelgavas",
+        "Pazudusi auditorija",
+        "Pie lifta pirmkursnieks pēta sarakstu un izskatās apjucis. Viņam tūlīt "
+        "sākas seminārs, bet vajadzīgo auditoriju viņš nevar atrast.",
+        type="location_story", next_id="oct_jelgavas", choices=[
+            {"text": "Pavadi viņu līdz vajadzīgajai auditorijai",
+             "effects": {"labsajuta": 1, "energija": -1},
+             "result": "Jūs paspējat tieši laikā. Viņš pateicas, un tev paliek "
+                       "patīkama sajūta par izdarīto.",
+             "set_flag": "location_jelgavas_7_2_completed"},
+            {"text": "Parādi, kur meklēt telpu sarakstā, un dodies tālāk",
+             "effects": {"motivacija": 1, "energija": 1},
+             "result": "Viņš saprot, kurp doties, bet tu paspēj uz savu nodarbību "
+                       "ar brīdi rezervē.",
+             "set_flag": "location_jelgavas_7_2_completed"},
+        ])
+
+    add_event(conn, "location_ednica_2", "2026-10-15", "jelgavas",
+        "Vieta pie galda",
+        "Ēdnīcā gandrīz visi galdiņi ir aizņemti. Pie viena sēž studente ar "
+        "atvērtu konspektu un viņa pamāj uz brīvo vietu.",
+        type="location_story", next_id="oct_jelgavas", choices=[
+            {"text": "Apsēdies un pārrunājat kopīgo lekciju",
+             "effects": {"labsajuta": 1, "zinasanas": 1},
+             "result": "Pusdienas paiet sarunās, un viens no viņas piemēriem "
+                       "palīdz tev labāk saprast vielu.",
+             "set_flag": "location_ednica_2_completed"},
+            {"text": "Paēd mierīgi un atpūties pirms nākamās lekcijas",
+             "effects": {"energija": 1, "labsajuta": 1},
+             "result": "Tu izbaudi mierīgu pārtraukumu un uz nākamo lekciju "
+                       "dodies ar skaidrāku galvu.",
+             "set_flag": "location_ednica_2_completed"},
+        ])
+
+    add_event(conn, "location_tualete_2", "2026-10-15", "jelgavas",
+        "Ūdens uz grīdas",
+        "Pie izlietnes pamani, ka krāns nav līdz galam aizgriezts un ūdens jau "
+        "sakrājies uz grīdas. Kāds var paslīdēt, ja to nepamana.",
+        type="location_story", next_id="oct_jelgavas", choices=[
+            {"text": "Aizgriez krānu un pasauc apkopēju",
+             "effects": {"labsajuta": 1, "energija": -1},
+             "result": "Krāns ir ciet, un apkopējs atnes zīmi, lai grīda ātrāk "
+                       "nožūtu.",
+             "set_flag": "location_tualete_2_completed"},
+            {"text": "Pabrīdini nākamo cilvēku un steidzies uz lekciju",
+             "effects": {"motivacija": 1},
+             "result": "Tu parūpējies, lai neviens nepārsteigtos, un paspēj "
+                       "atgriezties pie saviem darbiem.",
+             "set_flag": "location_tualete_2_completed"},
+        ])
+
+    add_event(conn, "location_ara_2", "2026-10-15", "raina",
+        "Lietus pārtraukumā",
+        "Kamēr esi ārā pie skolas, sāk līt. Kursabiedrs stāv pie ieejas bez "
+        "lietussarga, bet tev vēl jāiet līdz blakus ēkai.",
+        type="location_story", next_id="oct_jelgavas", choices=[
+            {"text": "Dalies ar lietussargu un ejiet kopā",
+             "effects": {"labsajuta": 1, "energija": -1},
+             "result": "Līdz ēkai nonākat gandrīz sausi, un ceļš paiet sarunā.",
+             "set_flag": "location_ara_2_completed"},
+            {"text": "Pagaidi zem nojumes, līdz lietus kļūst lēnāks",
+             "effects": {"energija": 1, "motivacija": -1},
+             "result": "Tu paliec sauss, bet nākamā lekcija sākas ātrāk, nekā "
+                       "gribētos.",
+             "set_flag": "location_ara_2_completed"},
+        ])
+
+    add_event(conn, "location_biblioteka_2", "2026-10-15", "lekciju_telpa",
+        "Klusais palīgs",
+        "Bibliotēkā pie galda kāds students klusām mēģina saprast lekcijas "
+        "pierakstus. Viņš pamana, ka tev priekšā ir tā pati tēma, un pajautā "
+        "par vienu neskaidru piemēru.",
+        type="location_story", next_id="oct_jelgavas", choices=[
+            {"text": "Paskaidro piemēru, ko pats tikko saprati",
+             "effects": {"zinasanas": 1, "labsajuta": 1},
+             "result": "Mēģinot izskaidrot, tu pats vēl labāk nostiprini tēmu.",
+             "set_flag": "location_biblioteka_2_completed"},
+            {"text": "Atsaki pieklājīgi un turpini mācīties",
+             "effects": {"zinasanas": 1, "energija": -1},
+             "result": "Tu pabeidz savus pierakstus, lai gan bibliotēkas klusums "
+                       "liek koncentrēties vēl rūpīgāk.",
+             "set_flag": "location_biblioteka_2_completed"},
+        ])
+
+    add_event(conn, "location_macibu_labosana_2", "2026-10-15", "lekciju_telpa",
+        "Uzdevums pie tāfeles",
+        "Papildu nodarbībā pasniedzējs uzraksta uz tāfeles jaunu uzdevumu. "
+        "Šoreiz viņš nesteidzas dot priekšā atbildi un aicina tevi pamēģināt.",
+        type="location_story", next_id="oct_jelgavas", choices=[
+            {"text": "Sāc risināt pats un palūdz mājienu, ja iestrēgsti",
+             "effects": {"zinasanas": 1, "motivacija": 1},
+             "result": "Tu tiec līdz atbildei ar nelielu palīdzību un jūties "
+                       "drošāk par savām zināšanām.",
+             "set_flag": "location_macibu_labosana_2_completed"},
+            {"text": "Palūdz pasniedzējam vēlreiz izskaidrot pirmo soli",
+             "effects": {"zinasanas": 1, "energija": -1},
+             "result": "Sākums kļūst saprotamāks. Vari atgriezties uz vēl vienu "
+                       "mācību nodarbību, ja atzīme joprojām ir nesekmīga.",
+             "set_flag": "location_macibu_labosana_2_completed"},
         ])
 
     add_event(conn, "exam_queue", "2027-01-15", "t_kabinets", "Sesija — Trukšāna eksāmens",
