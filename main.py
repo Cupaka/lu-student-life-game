@@ -42,36 +42,58 @@ MONTHS = ["janvāris", "februāris", "marts", "aprīlis", "maijs", "jūnijs", "j
 # spēles krāsas
 COLORS = {
     # Galvenie foni
-    "background": (36, 29, 48),
-    "panel": (48, 39, 64, 235),
-    "panel_light": (65, 52, 82, 245),
+    "background": (39, 47, 39),
+    "panel": (198, 197, 174, 250),
+    "left_panel": (232, 225, 209, 255),
+    "left_panel_card": (242, 235, 221, 255),
+    "panel_light": (218, 215, 193, 250),
 
     # Kartītes un dialogi
-    "dialog": (42, 33, 57, 245),
-    "card": (77, 59, 91, 245),
+    "dialog": (235, 229, 212, 250),
+    "card": (235, 229, 212, 255),
 
     # Pogas
-    "button": (91, 68, 105),
-    "button_hover": (196, 119, 158),
-    "button_border": (157, 121, 165),
+    "button": (91, 103, 72),
+    "button_hover": (183, 132, 66),
+    "button_border": (68, 77, 54),
 
     # Akcenti
-    "accent": (217, 143, 181),
-    "accent_light": (239, 177, 202),
-    "lavender": (174, 153, 207),
+    "accent": (183, 132, 66),
+    "accent_light": (193, 146, 79),
 
     # Teksti
-    "text": (255, 244, 235),
-    "text_muted": (204, 187, 207),
+    "text": (48, 45, 37),
+    "text_muted": (88, 83, 68),
+    "left_text": (48, 45, 37),
+    "left_text_muted": (103, 94, 75),
+    "button_text": (246, 240, 228),
 
     # Statistika
-    "bar_background": (76, 62, 84),
-    "success": (151, 190, 151),
-    "warning": (230, 184, 119),
-    "danger": (211, 116, 139),
+    "bar_background": (133, 130, 110),
+    "success": (112, 142, 91),
+    "warning": (196, 151, 70),
+    "danger": (173, 91, 75),
+    "status_money": (112, 142, 91),
+    "status_life": (173, 91, 75),
+    "status_energy": (196, 151, 70),
+    "status_wellbeing": (105, 139, 109),
+    "status_knowledge": (105, 129, 133),
+    "status_luck": (138, 145, 91),
+    "status_motivation": (190, 119, 65),
 
     # Apmales
-    "border": (126, 100, 145),
+    "border": (111, 112, 91),
+}
+
+STAT_COLORS = {
+    "nauda": "status_money",
+    "dziviba": "status_life",
+    "energija": "status_energy",
+    "estgriba": "status_energy",
+    "motivacija": "status_motivation",
+    "labsajuta": "status_wellbeing",
+    "zinasanas": "status_knowledge",
+    "sekmes": "status_luck",
 }
 
 
@@ -126,7 +148,7 @@ class Button:
         pygame.draw.rect(
             surf, COLORS["button_border"], self.rect, 2, border_radius=12
         )
-        label = self.fnt.render(self.text, True, COLORS["text"])
+        label = self.fnt.render(self.text, True, COLORS["button_text"])
         surf.blit(label, label.get_rect(center=self.rect.center))
 
     def clicked(self, event):
@@ -140,8 +162,26 @@ class Button:
 class Game:
     def __init__(self):
         pygame.init()
-        pygame.display.set_caption("LU pirmā kursa datorsistēmu studenta dzīve")
+        pygame.display.set_caption("Latvijas universitātes studenta dzīve")
         self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
+        menu_image_path = os.path.join(
+            BASE_DIR, "assets", "locations", "begin_screen.jpg"
+        )
+        menu_image = pygame.image.load(menu_image_path).convert()
+        menu_scale = max(
+            WIDTH / menu_image.get_width(),
+            HEIGHT / menu_image.get_height()
+        )
+        menu_size = (
+            round(menu_image.get_width() * menu_scale),
+            round(menu_image.get_height() * menu_scale)
+        )
+        self.menu_background = pygame.transform.smoothscale(
+            menu_image, menu_size
+        )
+        self.menu_background_rect = self.menu_background.get_rect(
+            center=(WIDTH // 2, HEIGHT // 2)
+        )
         self.clock = pygame.time.Clock()
         self.backend = GameBackend(character.OPTIONS)
         self.f_big, self.f_mid, self.f_small = font(40, True), font(26), font(20)
@@ -151,6 +191,7 @@ class Game:
         
         # Lokāciju bildes (assets/locations). Atslēga = notikuma "location" no database.py
         location_files = {
+            "majas": "dokumenta_parakstisana.jpg",
             "raina": "LU-rainabulvaris.jpg",
             "jelgavas": "LU-dabasmaja.jpg",
             "lekciju_telpa": "LU-zinatnumaja.jpg",
@@ -313,6 +354,9 @@ class Game:
     def build_math_buttons(self):
         """4 atbilžu pogas 2x2 režģī labā paneļa apakšā."""
         question = self.backend.get_math_question()
+        if question is None:
+            self.buttons = []
+            return
         self.math_question = question
         self.buttons = []
         button_height, gap = 46, 10
@@ -369,12 +413,12 @@ class Game:
     def open_creator(self):
         self.scene = "create"
         self.buttons = []
-        y = 170
+        y = 242
         for key in character.OPTIONS:
-            self.buttons.append(Button((620, y, 50, 45), "<", (key, -1)))
-            self.buttons.append(Button((900, y, 50, 45), ">", (key, 1)))
-            y += 65
-        self.buttons.append(Button((620, HEIGHT - 110, 330, 60), "Sākt spēli", "start"))
+            self.buttons.append(Button((1065, y, 44, 42), "<", (key, -1)))
+            self.buttons.append(Button((1140, y, 44, 42), ">", (key, 1)))
+            y += 60
+        self.buttons.append(Button((690, 584, 360, 58), "Sākt spēli", "start"))
 
     # Galvenais cikls
     def run(self):
@@ -468,7 +512,7 @@ class Game:
         draw_panel(
             self.screen,
             LEFT_PANEL,
-            color=COLORS["panel"]
+            color=COLORS["left_panel"]
         )
 
         draw_panel(
@@ -490,7 +534,7 @@ class Game:
         draw_panel(
             self.screen,
             rect,
-            color=COLORS["panel_light"],
+            color=COLORS["left_panel_card"],
             radius=14
         )
 
@@ -498,7 +542,7 @@ class Game:
         label = font(14, True).render(
             "TAVA DIENA",
             True,
-            COLORS["text_muted"]
+            COLORS["left_text_muted"]
         )
 
         self.screen.blit(label, (rect.x + 15, rect.y + 10))
@@ -509,7 +553,7 @@ class Game:
         date_text = font(19, True).render(
             date,
             True,
-            COLORS["text"]
+            COLORS["left_text"]
         )
 
         self.screen.blit(
@@ -526,7 +570,7 @@ class Game:
         location_text = font(16).render(
             location,
             True,
-            COLORS["text_muted"]
+            COLORS["left_text_muted"]
         )
 
         self.screen.blit(
@@ -535,9 +579,9 @@ class Game:
         )
     
     def menu_buttons(self):
-        btns = [Button((WIDTH // 2 - 160, 360, 320, 60), "Jauna spēle", "new", 26)]
+        btns = [Button((WIDTH // 2 - 180, 378, 360, 62), "Jauna spēle", "new", 26)]
         if self.backend.has_save():
-            btns.append(Button((WIDTH // 2 - 160, 440, 320, 60), "Turpināt", "continue", 26))
+            btns.append(Button((WIDTH // 2 - 180, 456, 360, 62), "Turpināt", "continue", 26))
         return btns
 
     def background(self, location):
@@ -555,21 +599,17 @@ class Game:
             LEFT_PANEL.width - 40,
             40 + 30 * len(database.ATTRIBUTES)
         )
-        draw_panel(self.screen, rect)
-        self.screen.blit(self.f_small.render(self.state["name"], True, COLORS["text"]), (rect.x + 15, rect.y + 10))
+        draw_panel(self.screen, rect, COLORS["left_panel_card"])
+        self.screen.blit(self.f_small.render(self.state["name"], True, COLORS["left_text"]), (rect.x + 15, rect.y + 10))
         y = rect.y + 42
         for a in database.ATTRIBUTES:
             v = self.state["stats"][a]
-            self.screen.blit(font(16).render(database.ATTR_LABELS[a], True, COLORS["text"]), (rect.x + 15, y))
+            self.screen.blit(font(16).render(database.ATTR_LABELS[a], True, COLORS["left_text"]), (rect.x + 15, y))
             bar = pygame.Rect(rect.x + 130, y + 3, 130, 14)
             pygame.draw.rect(self.screen, COLORS["bar_background"], bar, border_radius=7)
             fill = bar.copy()
             fill.width = int(bar.width * v / MAX_VALUE)
-            col = (
-                COLORS["success"] if v >= 6
-                else COLORS["warning"] if v >= 3
-                else COLORS["danger"]
-            )
+            col = COLORS[STAT_COLORS[a]]
             pygame.draw.rect(self.screen, col, fill, border_radius=7)
             y += 30
 
@@ -603,12 +643,20 @@ class Game:
             button.rect.top for button in self.buttons
         ) if self.buttons else RIGHT_PANEL.bottom - 15
 
+        text_lines = wrap_text(
+            self.event["text"],
+            self.f_small,
+            RIGHT_PANEL.width - 120
+        )
+        box_height = 70 + 25 * len(text_lines)
+        box_bottom = button_top - 45
         box = pygame.Rect(
             RIGHT_PANEL.x + 40,
-            button_top - 165,
+            0,
             RIGHT_PANEL.width - 80,
-            150
+            box_height
         )
+        box.bottom = box_bottom
 
         draw_panel(self.screen, box, COLORS["dialog"])
 
@@ -617,7 +665,7 @@ class Game:
 
         y = box.y + 55
 
-        for line in wrap_text(self.event["text"], self.f_small, box.width - 40):
+        for line in text_lines:
             self.screen.blit(
                 self.f_small.render(line, True, COLORS["text"]),
                 (box.x + 20, y)
@@ -644,7 +692,7 @@ class Game:
 
         # Pievienojam vieglu aptumšojumu
         overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-        overlay.fill((20, 14, 29, 65))
+        overlay.fill((26, 31, 24, 90))
         self.screen.blit(overlay, (0, 0))
 
         # Mazāks panelis, novietots ekrāna centrā
@@ -654,20 +702,11 @@ class Game:
             RIGHT_PANEL.centery
         )
 
-        # Ēna
-        shadow = box.move(6, 8)
-        draw_panel(
-            self.screen,
-            shadow,
-            color=(12, 8, 20, 130),
-            radius=24
-        )
-
         # Galvenais panelis
         draw_panel(
             self.screen,
             box,
-            color=(250, 239, 233, 255),
+            color=COLORS["dialog"],
             radius=24
         )
 
@@ -685,7 +724,7 @@ class Game:
             title = title_font.render(
                 line,
                 True,
-                (75, 53, 72)
+                COLORS["text"]
             )
             self.screen.blit(
                 title,
@@ -698,7 +737,7 @@ class Game:
 
         pygame.draw.circle(
             self.screen,
-            (232, 210, 218),
+            (218, 215, 193),
             info_center,
             17
         )
@@ -707,7 +746,7 @@ class Game:
         info_text = info_font.render(
             "i",
             True,
-            (151, 92, 123)
+            COLORS["accent"]
         )
 
         self.screen.blit(
@@ -723,7 +762,7 @@ class Game:
 
         pygame.draw.line(
             self.screen,
-            (225, 201, 202),
+            (190, 183, 157),
             (box.x + 32, line_y),
             (box.right - 32, line_y),
             2
@@ -747,7 +786,7 @@ class Game:
             rendered = text_font.render(
                 line,
                 True,
-                (91, 73, 83)
+                COLORS["text"]
             )
 
             self.screen.blit(
@@ -764,7 +803,7 @@ class Game:
             section_label = font(13, True).render(
                 "TAVI RĀDĪTĀJI",
                 True,
-                (151, 105, 128)
+                COLORS["text_muted"]
             )
 
             self.screen.blit(
@@ -800,11 +839,13 @@ class Game:
                 )
 
                 if value > 0:
-                    card_color = (222, 237, 218, 255)
-                    value_color = (75, 130, 85)
+                    card_color = (211, 224, 190, 255)
+                    card_border = (145, 153, 119)
+                    value_color = (65, 99, 49)
                 else:
-                    card_color = (247, 218, 221, 255)
-                    value_color = (174, 78, 99)
+                    card_color = (239, 203, 188, 255)
+                    card_border = (181, 130, 109)
+                    value_color = (143, 68, 51)
 
                 draw_panel(
                     self.screen,
@@ -812,11 +853,18 @@ class Game:
                     color=card_color,
                     radius=12
                 )
+                pygame.draw.rect(
+                    self.screen,
+                    card_border,
+                    card,
+                    1,
+                    border_radius=12
+                )
 
                 name_text = font(15, True).render(
                     name,
                     True,
-                    (83, 68, 79)
+                    COLORS["text"]
                 )
 
                 self.screen.blit(
@@ -839,7 +887,7 @@ class Game:
             info = font(16).render(
                 "Šī izvēle nemainīja tavus statistikas rādītājus.",
                 True,
-                (137, 111, 124)
+                COLORS["text_muted"]
             )
 
             self.screen.blit(
@@ -874,7 +922,22 @@ class Game:
                 image,
                 (rect.width, rect.height)
             )
-            self.screen.blit(image, rect.topleft)
+            rounded_image = pygame.Surface(rect.size, pygame.SRCALPHA)
+            rounded_image.blit(image, (0, 0))
+
+            mask = pygame.Surface(rect.size, pygame.SRCALPHA)
+            pygame.draw.rect(
+                mask,
+                (255, 255, 255, 255),
+                mask.get_rect(),
+                border_radius=14
+            )
+            rounded_image.blit(
+                mask,
+                (0, 0),
+                special_flags=pygame.BLEND_RGBA_MULT
+            )
+            self.screen.blit(rounded_image, rect.topleft)
 
         else:
             pygame.draw.rect(
@@ -932,28 +995,182 @@ class Game:
 
     def draw(self):
         if self.scene == "menu":
-            self.screen.blit(self.background("raina"), (0, 0))
-            t = self.f_big.render("LU pirmā kursa datorsistēmu studenta dzīve", True, COLORS["text"])
-            self.screen.blit(t, t.get_rect(center=(WIDTH // 2, 250)))
+            self.screen.blit(self.menu_background, self.menu_background_rect)
+            overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            overlay.fill((20, 25, 22, 95))
+            self.screen.blit(overlay, (0, 0))
+
+            panel = pygame.Rect(110, 105, WIDTH - 220, 520)
+            draw_panel(
+                self.screen,
+                panel,
+                color=(31, 42, 34, 205),
+                radius=28
+            )
+            pygame.draw.rect(
+                self.screen,
+                COLORS["accent"],
+                panel,
+                2,
+                border_radius=28
+            )
+
+            title = font(46, True).render(
+                "Latvijas universitātes studenta dzīve",
+                True,
+                (246, 240, 228)
+            )
+            self.screen.blit(title, title.get_rect(center=(WIDTH // 2, 220)))
+
+            subtitle = font(30, True).render(
+                "1. kurss",
+                True,
+                COLORS["accent_light"]
+            )
+            self.screen.blit(
+                subtitle,
+                subtitle.get_rect(center=(WIDTH // 2, 286))
+            )
+            pygame.draw.line(
+                self.screen,
+                COLORS["accent"],
+                (WIDTH // 2 - 70, 324),
+                (WIDTH // 2 + 70, 324),
+                3
+            )
+
             for b in self.menu_buttons():
                 b.draw(self.screen)
             return
 
         if self.scene == "create":
-            self.screen.blit(self.background("majas"), (0, 0))
-            draw_panel(self.screen, pygame.Rect(580, 40, 420, HEIGHT - 80))
-            self.screen.blit(self.f_big.render("Izveido savu tēlu", True, COLORS["text"]), (610, 60))
+            self.screen.blit(self.menu_background, self.menu_background_rect)
+            overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            overlay.fill((20, 25, 22, 125))
+            self.screen.blit(overlay, (0, 0))
+
+            preview_panel = pygame.Rect(70, 50, 420, 620)
+            options_panel = pygame.Rect(515, 50, 710, 620)
+            draw_panel(
+                self.screen,
+                preview_panel,
+                color=(232, 225, 209, 245),
+                radius=26
+            )
+            draw_panel(
+                self.screen,
+                options_panel,
+                color=(31, 42, 34, 235),
+                radius=26
+            )
+            for panel in (preview_panel, options_panel):
+                pygame.draw.rect(
+                    self.screen,
+                    COLORS["accent"],
+                    panel,
+                    2,
+                    border_radius=26
+                )
+
+            preview_label = font(15, True).render(
+                "TAVS TĒLS",
+                True,
+                COLORS["text_muted"]
+            )
+            self.screen.blit(
+                preview_label,
+                preview_label.get_rect(center=(preview_panel.centerx, 88))
+            )
+            pygame.draw.circle(
+                self.screen,
+                COLORS["panel_light"],
+                (preview_panel.centerx, 378),
+                178
+            )
+            pygame.draw.circle(
+                self.screen,
+                COLORS["accent"],
+                (preview_panel.centerx, 378),
+                178,
+                2
+            )
+            char_scale = min(
+                1.15,
+                520 / self.char_surface.get_height(),
+                340 / self.char_surface.get_width()
+            )
+            char_size = (
+                int(self.char_surface.get_width() * char_scale),
+                int(self.char_surface.get_height() * char_scale)
+            )
+            preview_character = pygame.transform.smoothscale(
+                self.char_surface,
+                char_size
+            )
+            self.screen.blit(
+                preview_character,
+                preview_character.get_rect(
+                    center=(preview_panel.centerx, 378)
+                )
+            )
+
+            self.screen.blit(
+                font(36, True).render(
+                    "Izveido savu tēlu",
+                    True,
+                    (246, 240, 228)
+                ),
+                (560, 75)
+            )
+
+            name_label = font(14, True).render(
+                "TAVS VĀRDS",
+                True,
+                COLORS["accent_light"]
+            )
+            self.screen.blit(name_label, (570, 158))
+            name_box = pygame.Rect(550, 178, 640, 52)
+            draw_panel(
+                self.screen,
+                name_box,
+                color=COLORS["left_panel_card"],
+                radius=12
+            )
             name = self.state["name"] + ("|" if pygame.time.get_ticks() // 500 % 2 else "")
-            self.screen.blit(self.f_small.render(f"Vārds: {name}", True, COLORS["text"]), (610, 125))
-            y = 170
+            self.screen.blit(
+                font(22).render(name, True, COLORS["left_text"]),
+                (name_box.x + 20, name_box.y + 12)
+            )
+
+            y = 242
             for key in character.OPTIONS:
-                lbl = f"{character.OPTION_LABELS[key]}  {self.state['look'][key] + 1}/{len(character.OPTIONS[key])}"
-                s = self.f_small.render(lbl, True, COLORS["text"])
-                self.screen.blit(s, s.get_rect(center=(785, y + 22)))
-                y += 65
+                row = pygame.Rect(550, y - 5, 640, 52)
+                draw_panel(
+                    self.screen,
+                    row,
+                    color=COLORS["left_panel_card"],
+                    radius=12
+                )
+                label = (
+                    f"{character.OPTION_LABELS[key]}  "
+                    f"{self.state['look'][key] + 1}/{len(character.OPTIONS[key])}"
+                )
+                self.screen.blit(
+                    font(19, True).render(label, True, COLORS["left_text"]),
+                    (row.x + 20, row.y + 13)
+                )
+                y += 60
+
+            self.screen.blit(
+                font(14).render(
+                    "Izmanto bultiņas, lai mainītu katru izvēli",
+                    True,
+                    (218, 215, 193)
+                ),
+                (562, 548)
+            )
             for b in self.buttons:
                 b.draw(self.screen)
-            self.screen.blit(pygame.transform.scale_by(self.char_surface, 1.3), (180, 60))
             return
 
         self.screen.fill(COLORS["background"])
