@@ -7,7 +7,8 @@ import database
 import savegame
 
 
-START_VALUE = 5
+START_MIN_VALUE = 4
+START_MAX_VALUE = 6
 MAX_VALUE = 10
 MAX_EFFECT = 2
 
@@ -97,7 +98,10 @@ class GameBackend:
         self.state: dict[str, Any] = {
             "name": "",
             "look": {key: 0 for key in self.look_keys},
-            "stats": {attr: START_VALUE for attr in database.ATTRIBUTES},
+            "stats": {
+                attr: random.randint(START_MIN_VALUE, START_MAX_VALUE)
+                for attr in database.ATTRIBUTES
+            },
             "flags": [],
             "event_id": "contract",
             "location_hub_event_id": None,

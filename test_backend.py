@@ -9,14 +9,25 @@ import tempfile
 class TestBackend(unittest.TestCase):
 
     def setUp(self):
-        self.game = GameBackend([])
+        with patch("backend.random.randint", return_value=5):
+            self.game = GameBackend([])
 
     def tearDown(self):
         self.game.db.close()
 
     def test_start_value(self):
+        self.game.new_state()
+        for value in self.game.state["stats"].values():
+            self.assertGreaterEqual(value, 4)
+            self.assertLessEqual(value, 6)
+
+    def test_random_start_values(self):
+        values = [4, 5, 6, 4, 5, 6, 4, 5]
+        with patch("backend.random.randint", side_effect=values):
+            self.game.new_state()
         self.assertEqual(
-            self.game.state["stats"]["zinasanas"], 5
+            list(self.game.state["stats"].values()),
+            values
         )
 
     def test_positive_effect(self):
@@ -368,7 +379,7 @@ class TestBackend(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.game.choose(choices[0], event)
 
-            
+
 
     
 
