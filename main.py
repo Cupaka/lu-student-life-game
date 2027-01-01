@@ -291,6 +291,11 @@ class Game:
     # Notikumu ielāde
     def load_current_event(self):
         self.event, self.choices = self.backend.get_current_event()
+        over = self.backend.check_game_over()
+        if over:
+            self.show_game_over(over)
+            return
+        
         self.scene = {
             "choice": "event",
             "number": "number",
@@ -360,7 +365,11 @@ class Game:
             
         # Ja notikums ir minigame
         elif self.scene == "minigame":
-            self.start_minigame()
+            result = self.backend.get_exam_result()
+            if result is not None:
+                self.show_exam_result(result)
+            else:
+                self.start_minigame()
             
         # Ja notikums ir matemātikas tests
         elif self.scene == "math_test":
@@ -453,13 +462,23 @@ class Game:
 
     def finish_exam(self):
         result = self.backend.finish_exam(self.hits, self.circles_total)
+        self.show_exam_result(result)
+
+    def show_exam_result(self, result):
         bonus_txt = "\n(+1 punkts, jo draugs tev palīdzēja sagatavoties)" if result["bonus"] else ""
-        self.result_text = (f"Pareizas atbildes: {result['hits']}/{result['total']}{bonus_txt}\n"
-                            f"Atzīme: {result['grade']}\n\n{result['message']}")
+
+        self.result_text = (
+            f"Pareizas atbildes: {result['hits']}/{result['total']}{bonus_txt}\n"
+            f"Atzīme: {result['grade']}\n\n{result['message']}"
+        )
+
         self.result_changes = result["changes"]
         self.next_after_result = self.event["next_id"]
         self.scene = "result"
-        self.buttons = [Button((WIDTH - 320, HEIGHT - 90, 260, 55), "Tālāk  →", "next")]
+        self.buttons = [
+            Button((WIDTH - 320, HEIGHT - 90, 260, 55),
+                "Tālāk  →", "next")
+        ]
 
     # -------------------- Matemātikas tests -----------------------
     # Jautājumi, pareizās atbildes un vērtēšana ir backend.py — šeit tikai ekrāns un pogas.
@@ -638,11 +657,9 @@ class Game:
                     self.answer_math(b.value)
                 elif self.scene == "result":
                     over = self.backend.check_game_over()
+
                     if over:
-                        self.scene = "gameover"
-                        self.gameover_text = over
-                        self.buttons = [Button((WIDTH // 2 - 150, HEIGHT - 100, 300, 55), "Sākt no jauna", "restart")]
-                        self.backend.delete_save()
+                        self.show_game_over(over)
                     else:
                         self.goto(self.next_after_result)
                 elif b.value == "restart":
@@ -942,7 +959,13 @@ class Game:
             text_y += 29
 
         # Statistikas izmaiņas
-        if self.result_changes:
+        changes = [
+            (database.ATTR_LABELS[a], v)
+            for a, v in self.result_changes.items()
+            if v
+        ]
+
+        if changes:
             section_y = box.bottom - 115
 
             section_label = font(13, True).render(
@@ -955,12 +978,6 @@ class Game:
                 section_label,
                 (box.x + 32, section_y)
             )
-
-            changes = [
-                (database.ATTR_LABELS[a], v)
-                for a, v in self.result_changes.items()
-                if v
-            ]
 
             card_gap = 12
             columns = min(3, len(changes))
@@ -1506,6 +1523,19 @@ class Game:
         for b in self.buttons:
             b.draw(self.screen)
 
+    def show_game_over(self, message):
+        self.scene = "gameover"
+        self.gameover_text = message
+
+        self.buttons = [
+            Button(
+                (WIDTH // 2 - 150, HEIGHT - 100, 300, 55),
+                "Sākt no jauna",
+                "restart"
+            )
+        ]
+
+        self.backend.delete_save()
 
 if __name__ == "__main__":
     Game().run()

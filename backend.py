@@ -158,6 +158,8 @@ class GameBackend:
         return changes
 
     def choose(self, choice, event):
+        if self.check_game_over():
+            raise ValueError("Spēle jau ir beigusies.")
         changes = self.apply_effects(choice["effects"])
         if choice["set_flag"] and choice["set_flag"] not in self.state["flags"]:
             self.state["flags"].append(choice["set_flag"])
@@ -181,7 +183,24 @@ class GameBackend:
         knowledge = self.state["stats"]["zinasanas"]
         return 1.6 + knowledge * 0.12 - difficulty * 0.25
 
+    def get_exam_result(self):
+        exam = self.state["exam"]
+        if "grade" not in exam:
+            return None
+        return {
+            "hits": exam["hits"],
+            "total": exam.get("total", 10),
+            "bonus": exam.get("bonus", 0),
+            "grade": exam["grade"],
+            "passed": exam["passed"],
+            "message": exam.get("message", "Eksāmens jau pabeigts."),
+            "changes": exam.get("changes", {}).copy(),
+        }
+
     def finish_exam(self, hits, circles_total):
+        result = self.get_exam_result()
+        if result is not None:
+            return result
         bonus = 1 if "draugs" in self.state["flags"] else 0
         grade = max(1, min(10, hits + bonus))
         passed = grade >= 4
@@ -198,16 +217,14 @@ class GameBackend:
             message = "\"Uz tikšanos pārlikšanā.\""
 
         changes = self.apply_effects(effects)
-        self.save()
-        return {
-            "hits": hits,
+        self.state["exam"].update({
             "total": circles_total,
             "bonus": bonus,
-            "grade": grade,
-            "passed": passed,
             "message": message,
             "changes": changes,
-        }
+        })
+        self.save()
+        return self.get_exam_result()
 
     def start_math_test(self):
         """Izvēlas matemātikas testa jautājumus."""

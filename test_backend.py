@@ -351,6 +351,25 @@ class TestBackend(unittest.TestCase):
         self.assertIn("math_failed", self.game.state["flags"])
         self.assertNotIn("math_passed", self.game.state["flags"])
 
+    def test_exam_no_double_effects(self):
+        with patch.object(self.game, "save") as mock_save:
+            first_result = self.game.finish_exam(8, 10)
+            stats = self.game.state["stats"].copy()
+
+            second_result = self.game.finish_exam(1, 10)
+
+        self.assertEqual(first_result, second_result)
+        self.assertEqual(self.game.state["stats"], stats)
+        mock_save.assert_called_once()
+
+    def test_game_over_blocks_choice(self):
+        self.game.state["stats"]["dziviba"] = 0
+        event, choices = self.game.get_current_event()
+        with self.assertRaises(ValueError):
+            self.game.choose(choices[0], event)
+
+            
+
     
 
 if __name__ == "__main__":
